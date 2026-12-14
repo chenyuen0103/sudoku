@@ -87,6 +87,10 @@ h3{font-size:15px;margin:18px 0 8px}
 .foot{font-size:12px;color:var(--muted);text-align:center;margin:14px 0 0;line-height:1.5}
 .over{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:16px;z-index:5}
 .over.show{display:grid}
+.card input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);margin:0 0 6px;text-align:center;box-sizing:border-box}
+.card input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.card .err{color:var(--err);font-size:13px;min-height:18px;margin:0 0 10px}
+#nameov{z-index:6}
 .card{background:var(--surface);border-radius:16px;padding:22px 20px;max-width:320px;width:100%;text-align:center}
 .card h2{margin:0 0 6px;font-size:22px}
 .card p{margin:0 0 16px;color:var(--muted);font-size:15px}
@@ -152,6 +156,8 @@ h3{font-size:15px;margin:18px 0 8px}
 </section>
 
 <div class="over" id="over"><div class="card"><h2 id="otitle">Solved!</h2><p id="winmsg"></p><div id="obody"></div><button id="again">New game</button><button class="alt" id="retry">Restart this puzzle</button></div></div>
+<div class="over" id="nameov"><form class="card" id="nmform"><h2 id="nmtitle">Pick a name</h2><p>It shows next to your scores on the leaderboard.</p><input id="nmin" maxlength="16" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="Your name" aria-label="Name"><p class="err" id="nmerr" role="alert"></p><button id="nmsave" type="submit">Save</button><button class="alt" id="nmskip" type="button">Play without a name</button></form></div>
+<script src="leaderboard-config.js"></script>
 
 <script>
 // Connects the game to the phone: on-device storage and Game Center / Google Play Games.
@@ -230,6 +236,89 @@ h3{font-size:15px;margin:18px 0 8px}
   if (GS && GS.addListener) { try { GS.addListener("signInChanged", (p) => Games._set(p)); } catch (e) {} }
 
   window.Native = { isNative, platform, Store, Games };
+})();
+</script>
+<script>
+// Web leaderboard: usernames and top scores stored in Firebase (Cloud Firestore), used only in a web browser.
+// Turned on by filling in leaderboard-config.js. Without it, the game works as before.
+(function () {
+  const C = window.LEADERBOARD || {};
+  const on = !!(C.apiKey && C.projectId) && !(window.Native && window.Native.isNative);
+  const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const AK = "sudoku-board-auth", NK = "sudoku-board-name", SK = "sudoku-board-skip";
+  let auth = null; try { auth = JSON.parse(get(AK)); } catch (e) {}
+  const FS = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(C.projectId || "") + "/databases/(default)/documents";
+  const KEY = "?key=" + encodeURIComponent(C.apiKey || "");
+  const keep = (j, uid) => { auth = { uid, idToken: j.id_token || j.idToken, refresh: j.refresh_token || j.refreshToken, exp: Date.now() + Number(j.expires_in || j.expiresIn) * 1000 }; put(AK, JSON.stringify(auth)); return auth; };
+
+  // Anonymous Firebase sign-in: gives this browser a private id, so only it can change its own scores and name.
+  async function token() {
+    if (auth && auth.idToken && auth.exp > Date.now() + 60000) return auth;
+    if (auth && auth.refresh) {
+      const r = await fetch("https://securetoken.googleapis.com/v1/token" + KEY, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(auth.refresh) });
+      if (r.ok) { const j = await r.json(); return keep(j, j.user_id); }
+    }
+    const r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp" + KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ returnSecureToken: true }) });
+    if (!r.ok) throw new Error("signin");
+    const j = await r.json();
+    if (auth && auth.uid !== j.localId) put(NK, null); // a new id can't use the old name
+    return keep(j, j.localId);
+  }
+  const hdr = (a) => ({ "Content-Type": "application/json", Authorization: "Bearer " + a.idToken });
+  const valid = (n) => /^[A-Za-z0-9_]{3,16}$/.test(n);
+
+  const Board = {
+    on,
+    get name() { return get(NK) || ""; },
+    get skipped() { return get(SK) === "1"; },
+    skip() { put(SK, "1"); },
+    valid,
+    // Reserves a name. Returns "ok", "taken", "invalid" or "error".
+    async claim(name) {
+      name = String(name || "").trim();
+      if (!valid(name)) return "invalid";
+      try {
+        const a = await token(), key = name.toLowerCase(), old = this.name;
+        if (old && old.toLowerCase() === key) { put(NK, name); return "ok"; }
+        let r = await fetch(FS + "/names" + KEY + "&documentId=" + encodeURIComponent(key), { method: "POST", headers: hdr(a), body: JSON.stringify({ fields: { uid: { stringValue: a.uid } } }) });
+        if (r.status === 409) {
+          const g = await fetch(FS + "/names/" + encodeURIComponent(key) + KEY);
+          const j = g.ok ? await g.json() : null;
+          if (!(j && j.fields && j.fields.uid && j.fields.uid.stringValue === a.uid)) return "taken";
+        } else if (!r.ok) return "error";
+        if (old) fetch(FS + "/names/" + encodeURIComponent(old.toLowerCase()) + KEY, { method: "DELETE", headers: hdr(a) }).catch(() => {});
+        put(NK, name); put(SK, null);
+        return "ok";
+      } catch (e) { return "error"; }
+    },
+    // Posts this player's best score on each level and their total.
+    async submit(best, total) {
+      if (!on || !this.name) return false;
+      try {
+        const a = await token(), f = {};
+        for (const k in best) f[k] = { integerValue: String(Math.max(0, Math.floor(best[k] || 0))) };
+        const body = { fields: { name: { stringValue: this.name }, best: { mapValue: { fields: f } }, total: { integerValue: String(Math.max(0, Math.floor(total || 0))) } } };
+        const r = await fetch(FS + "/players/" + encodeURIComponent(a.uid) + KEY, { method: "PATCH", headers: hdr(a), body: JSON.stringify(body) });
+        return r.ok;
+      } catch (e) { return false; }
+    },
+    // Top scores for one level, or "all" for the total. Returns [{name, score, me}] or null on failure.
+    async top(level, n) {
+      try {
+        const field = level === "all" ? "total" : "best." + level;
+        const r = await fetch(FS + ":runQuery" + KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "players" }], orderBy: [{ field: { fieldPath: field }, direction: "DESCENDING" }], limit: n || 20 } }) });
+        if (!r.ok) return null;
+        const rows = await r.json(), me = auth && auth.uid;
+        return rows.filter((x) => x.document).map((x) => {
+          const d = x.document.fields || {}, b = (d.best && d.best.mapValue && d.best.mapValue.fields) || {};
+          const v = level === "all" ? d.total : b[level];
+          return { name: (d.name && d.name.stringValue) || "Player", score: Number(v && v.integerValue) || 0, me: !!me && x.document.name.endsWith("/players/" + me) };
+        }).filter((x) => x.score > 0);
+      } catch (e) { return null; }
+    }
+  };
+  window.Board = Board;
 })();
 </script>
 <script>
@@ -425,11 +514,12 @@ function renderStats(){
 
 // ---------- Rankings (Game Center on iPhone, Google Play Games on Android) ----------
 function bestFor(d){return Math.max(Number(bests()[d])||0,ST[d].bestScore)}
-function postScores(levels){if(!Games.player.signedIn)return;
+function postScores(levels){postWeb();if(!Games.player.signedIn)return;
  levels.forEach(d=>{const s=bestFor(d);if(s>0)Games.submit(d,s)});
  const total=LV.reduce((n,d)=>n+bestFor(d),0);if(total>0)Games.submit("all",total)}
 function rbtn(text,cls,fn){const b=document.createElement("button");b.className="rbtn"+(cls?" "+cls:"");b.textContent=text;b.onclick=fn;return b}
 function renderRanks(){
+ if(!Games.available&&Board.on){renderWebRanks();return}
  $("rchips").innerHTML="";$("rsvc").textContent=Games.serviceName||"Game Center or Google Play Games";
  const L=$("rlist");L.innerHTML="";
  const msg=t=>{const p=document.createElement("p");p.className="note";p.textContent=t;L.appendChild(p)};
@@ -447,13 +537,46 @@ function renderRanks(){
   if(on&&Games.idFor(d)){const acts=document.createElement("span");acts.className="acts";
    acts.append(rbtn("Everyone","",()=>Games.show(d,false)),rbtn("Friends","",()=>Games.show(d,true)));r.appendChild(acts)}
   L.appendChild(r)})}
+
+// ---------- Web leaderboard (Firebase), used in a browser when leaderboard-config.js is filled in ----------
+const Board=window.Board||{on:false};
+function postWeb(){if(!Board.on||!Board.name)return;const b={};LV.forEach(d=>b[d]=bestFor(d));Board.submit(b,LV.reduce((n,d)=>n+b[d],0))}
+function askName(first){const i=$("nmin");$("nmtitle").textContent=Board.name?"Change your name":"Pick a name";
+ i.value=Board.name||"";$("nmerr").textContent="";$("nmskip").textContent=first?"Play without a name":"Cancel";$("nameov").classList.add("show");setTimeout(()=>i.focus(),50)}
+$("nmform").onsubmit=async ev=>{ev.preventDefault();const i=$("nmin"),e=$("nmerr"),b=$("nmsave");
+ if(!Board.valid(i.value.trim())){e.textContent="Use 3 to 16 letters, numbers or _.";return}
+ b.disabled=true;b.textContent="Saving…";const r=await Board.claim(i.value);b.disabled=false;b.textContent="Save";
+ if(r==="ok"){$("nameov").classList.remove("show");postWeb();if(tab==="ranks")renderRanks()}
+ else e.textContent=r==="taken"?"That name is taken. Try another.":"Couldn't save the name. Check your connection and try again."};
+$("nmskip").onclick=()=>{if(!Board.name)Board.skip();$("nameov").classList.remove("show")};
+let webLoad=0;
+async function renderWebRanks(){
+ $("rfoot").hidden=true;const L=$("rlist");L.innerHTML="";
+ chips($("rchips"),rankLv,d=>{rankLv=d;renderRanks()});
+ const who=document.createElement("p");who.className="foot";who.style.margin="0 0 10px";
+ who.textContent=Board.name?"Playing as "+Board.name+".":"Pick a name to put your scores on the leaderboard.";L.appendChild(who);
+ const a=document.createElement("div");a.className="racts";a.appendChild(rbtn(Board.name?"Change name":"Pick a name",Board.name?"":"main",()=>askName(false)));L.appendChild(a);
+ const box=document.createElement("div");box.className="note";box.textContent="Loading the leaderboard…";L.appendChild(box);
+ const mine=rankLv==="all"?LV.reduce((n,x)=>n+bestFor(x),0):bestFor(rankLv);
+ const f=document.createElement("p");f.className="foot";f.textContent="Your best here: "+(mine?mine.toLocaleString():"no score yet")+". Scores come from everyone who plays this web version. Your best score on each level is posted when you solve a puzzle, and All adds up your best on every level.";L.appendChild(f);
+ const ticket=++webLoad,rows=await Board.top(rankLv,20);
+ if(ticket!==webLoad||tab!=="ranks")return;
+ if(!rows){box.textContent="Couldn't load the leaderboard. Check your connection and try again.";return}
+ if(!rows.length){box.textContent="No scores yet. Solve a puzzle to be first.";return}
+ const list=document.createElement("div");rows.forEach((x,k)=>{const r=document.createElement("div");r.className="rank"+(x.me?" me":"");
+  const p=document.createElement("span");p.className="pos";p.textContent=k+1;
+  const w=document.createElement("span");w.className="who";w.textContent=x.name+(x.me?" (you)":"");
+  const s=document.createElement("span");s.className="pts";s.textContent=x.score.toLocaleString();r.append(p,w,s);list.appendChild(r)});
+ box.replaceWith(list)}
 function showTab(t){tab=t;["play","stats","ranks"].forEach(x=>{$("v-"+x).hidden=x!==t});document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
  if(t==="stats")renderStats();if(t==="ranks")renderRanks()}
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 let wasOn=false;
 Games.onChange(p=>{if(p.signedIn&&!wasOn)postScores(LV);wasOn=p.signedIn;if(tab==="ranks")renderRanks()});
 Games.signIn(false);
+if(Board.on&&!Board.name&&!Board.skipped)askName(true);
 document.addEventListener("keydown",e=>{
+ if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;
  if(e.key>="1"&&e.key<="9"){place(+e.key);return}
  if(e.key==="Backspace"||e.key==="Delete"||e.key==="0"){erase();return}
  if((e.ctrlKey||e.metaKey)&&e.key==="z"){e.preventDefault();undo();return}
