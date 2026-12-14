@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1">
+<title>Sudoku</title>
+<style>
+:root{--bg:#f6f5f1;--surface:#ffffff;--text:#1d1d1f;--muted:#6b6b70;--line:#d9d7d0;--thick:#3a3a3c;--accent:#2f6fde;--accent-soft:#dbe7fb;--peer:#eef0f4;--same:#c9dcfa;--entry:#2f6fde;--err:#d93a3a;--err-soft:#fbe2e2;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121214;--surface:#1c1c1f;--text:#ececef;--muted:#9a9aa2;--line:#34343a;--thick:#8a8a92;--accent:#6ea2ff;--accent-soft:#23324d;--peer:#24252b;--same:#2c4066;--entry:#7fb0ff;--err:#ff6b6b;--err-soft:#3d2224;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121214;--surface:#1c1c1f;--text:#ececef;--muted:#9a9aa2;--line:#34343a;--thick:#8a8a92;--accent:#6ea2ff;--accent-soft:#23324d;--peer:#24252b;--same:#2c4066;--entry:#7fb0ff;--err:#ff6b6b;--err-soft:#3d2224;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:16px;padding-top:calc(12px + max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)));padding-bottom:calc(16px + max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)));padding-left:calc(16px + max(env(safe-area-inset-left),var(--safe-area-inset-left,0px)));padding-right:calc(16px + max(env(safe-area-inset-right),var(--safe-area-inset-right,0px)));overflow-x:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+</style>
+</head>
+<body>
+<header>
+<div style="max-width:480px;margin:0 auto 12px;display:flex;align-items:baseline;justify-content:space-between;gap:12px">
+<h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-0.02em">Sudoku</h1>
+<p style="margin:0;font-size:13px;color:var(--muted)">Fill every row, column and box with 1 to 9</p>
+</div>
+</header>
+
+<style>
+.wrap{max-width:480px;margin:0 auto}
+.tabs{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;margin-bottom:12px}
+.tabs button{all:unset;flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;touch-action:manipulation}
+.tabs button.on{background:var(--accent-soft);color:var(--accent)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+.chips button{all:unset;flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tile small{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.tile b{font-size:22px;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:var(--peer);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.lvrow{display:grid;grid-template-columns:70px 1fr 64px;align-items:center;gap:8px;font-size:13px;margin:6px 0}
+.lvrow span:last-child{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+h3{font-size:15px;margin:18px 0 8px}
+.rank{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;font-size:14px}
+.rank.me{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.rank .pos{font-weight:700;color:var(--muted);text-align:center}
+.rank .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .who small{display:block;color:var(--muted);font-size:12px}
+.rank .pts{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.rank.lb{grid-template-columns:1fr auto}
+.rank .acts{display:flex;gap:6px}
+.rbtn{border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.rbtn.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.racts{display:flex;gap:8px;margin:0 0 10px}
+.racts .rbtn{flex:1;padding:10px 0;font-size:14px}
+.note{font-size:13px;color:var(--muted);line-height:1.5;background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:12px;margin:8px 0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.seg button,.new{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;padding:9px 0;font:inherit;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.new{grid-column:1/-1}
+.stats{display:flex;justify-content:space-between;gap:6px;font-size:13px;color:var(--muted);margin:0 2px 8px;font-variant-numeric:tabular-nums}
+.stats b{color:var(--text);font-weight:600}
+#board{display:grid;grid-template-columns:repeat(9,1fr);width:100%;aspect-ratio:1;background:var(--surface);border:2px solid var(--thick);border-radius:8px;overflow:hidden;user-select:none;-webkit-user-select:none}
+.c{all:unset;display:grid;place-items:center;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:clamp(18px,6.2vw,28px);font-variant-numeric:tabular-nums;color:var(--entry);cursor:pointer;touch-action:manipulation;position:relative;min-width:0;min-height:0}
+.c:nth-child(9n){border-right:none}
+.c:nth-child(9n+3),.c:nth-child(9n+6){border-right:2px solid var(--thick)}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--thick)}
+.c:nth-child(n+73){border-bottom:none}
+.c.g{color:var(--text);font-weight:600}
+.c.p{background:var(--peer)}
+.c.m{background:var(--same)}
+.c.s{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.c.e{color:var(--err);background:var(--err-soft)}
+.c.e.s{background:var(--err-soft)}
+.n{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;padding:1px}
+.n i{font-style:normal;font-size:clamp(8px,2.4vw,11px);color:var(--muted);display:grid;place-items:center;line-height:1}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 10px}
+.tools button{all:unset;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:12px;color:var(--muted);cursor:pointer;touch-action:manipulation;border-radius:10px}
+.tools button svg{width:24px;height:24px;stroke:var(--text);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tools button[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft)}
+.tools button[aria-pressed="true"] svg{stroke:var(--accent)}
+.tools small{font-weight:700}
+.pad{display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
+.pad button{all:unset;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 0 5px;cursor:pointer;touch-action:manipulation;min-width:0}
+.pad button span{font-size:clamp(20px,6.5vw,28px);color:var(--accent);font-weight:500;line-height:1.1}
+.pad button small{font-size:10px;color:var(--muted)}
+.pad button.done{opacity:.3}
+.pad button:active,.tools button:active,.c:active{filter:brightness(.92)}
+.foot{font-size:12px;color:var(--muted);text-align:center;margin:14px 0 0;line-height:1.5}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:16px;z-index:5}
+.over.show{display:grid}
+.card{background:var(--surface);border-radius:16px;padding:22px 20px;max-width:320px;width:100%;text-align:center}
+.card h2{margin:0 0 6px;font-size:22px}
+.card p{margin:0 0 16px;color:var(--muted);font-size:15px}
+.card button{border:none;background:var(--accent);color:#fff;font:inherit;font-weight:600;font-size:15px;border-radius:10px;padding:11px 18px;width:100%;cursor:pointer}
+.card button.alt{background:transparent;color:var(--accent);margin-top:8px}
+.card .big{font-size:40px;font-weight:700;color:var(--text);margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.card table{width:100%;border-collapse:collapse;font-size:14px;margin:0 0 16px;font-variant-numeric:tabular-nums}
+.card td{padding:4px 0;color:var(--muted);text-align:left}
+.card td+td{text-align:right;color:var(--text)}
+.pop{position:absolute;top:2px;right:3px;font-size:10px;font-weight:700;color:var(--accent);pointer-events:none;animation:up .9s ease-out forwards}
+@keyframes up{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-10px)}}
+</style>
+<section class="wrap">
+<nav class="tabs" id="tabs"><button data-tab="play" class="on">Play</button><button data-tab="stats">Stats</button><button data-tab="ranks">Rankings</button></nav>
+<div id="v-play">
+<div class="seg" id="seg">
+<button data-d="easy" class="on">Easy</button>
+<button data-d="medium">Medium</button>
+<button data-d="hard">Hard</button>
+<button data-d="expert">Expert</button>
+<button data-d="master">Master</button>
+<button data-d="extreme">Extreme</button>
+<button class="new" id="new">New game</button>
+</div>
+<div class="stats"><span>Level <b id="lvl">Easy</b></span><span>Mistakes <b id="mis">0/3</b></span><span>Score <b id="score">0</b></span><span>Time <b id="time">0:00</b></span></div>
+<div id="board">
+<button class="c g">5</button><button class="c g">3</button><button class="c"></button><button class="c"></button><button class="c g">7</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c"></button>
+<button class="c g">6</button><button class="c"></button><button class="c"></button><button class="c g">1</button><button class="c g">9</button><button class="c g">5</button><button class="c"></button><button class="c"></button><button class="c"></button>
+<button class="c"></button><button class="c g">9</button><button class="c g">8</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">6</button><button class="c"></button>
+<button class="c g">8</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">6</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">3</button>
+<button class="c g">4</button><button class="c"></button><button class="c"></button><button class="c g">8</button><button class="c"></button><button class="c g">3</button><button class="c"></button><button class="c"></button><button class="c g">1</button>
+<button class="c g">7</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">2</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">6</button>
+<button class="c"></button><button class="c g">6</button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">2</button><button class="c g">8</button><button class="c"></button>
+<button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">4</button><button class="c g">1</button><button class="c g">9</button><button class="c"></button><button class="c"></button><button class="c g">5</button>
+<button class="c"></button><button class="c"></button><button class="c"></button><button class="c"></button><button class="c g">8</button><button class="c"></button><button class="c"></button><button class="c g">7</button><button class="c g">9</button>
+</div>
+<div class="tools">
+<button id="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
+<button id="erase"><svg viewBox="0 0 24 24"><path d="M20 20H8l-5-5 10-10 8 8-7 7"/><path d="M7 9l8 8"/></svg>Erase</button>
+<button id="notes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Notes <small id="nst">off</small></span></button>
+<button id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span>Hint <small id="hst">3</small></span></button>
+</div>
+<div class="pad" id="pad">
+<button data-v="1"><span>1</span><small></small></button><button data-v="2"><span>2</span><small></small></button><button data-v="3"><span>3</span><small></small></button><button data-v="4"><span>4</span><small></small></button><button data-v="5"><span>5</span><small></small></button><button data-v="6"><span>6</span><small></small></button><button data-v="7"><span>7</span><small></small></button><button data-v="8"><span>8</span><small></small></button><button data-v="9"><span>9</span><small></small></button>
+</div>
+<p class="foot">Tap a square, then a number. Turn on Notes to pencil in guesses. Your game is saved on this device as you play.</p>
+<p class="foot"><b>Scoring:</b> each correct number earns 50 points, and each row, column or box you finish earns 100 more. Points are multiplied by the level: 1x on Easy up to 6x on Extreme. Finishing fast adds a time bonus, and a game with no mistakes earns 500 more.</p>
+<p class="foot"><b>Levels:</b> Easy and Medium need only basic steps. Hard needs locked candidates, Expert needs pairs and triples, Master needs X-wings, swordfish or Y-wings, and Extreme needs steps beyond those. Three mistakes ends the game, and you get 3 hints per game, which earn no points.</p>
+<p class="foot" id="bests"></p>
+</div>
+<div id="v-stats" hidden>
+<div class="chips" id="schips"></div>
+<div class="tiles" id="tiles"></div>
+<h3>Puzzles solved by level</h3>
+<div id="lvbars"></div>
+<p class="foot" id="ssync">Your stats are saved in this browser on this device. Clearing your browser data removes them.</p>
+</div>
+<div id="v-ranks" hidden>
+<div class="chips" id="rchips"></div>
+<div id="rlist"></div>
+<p class="foot" id="rfoot">Each level has its own leaderboard for your best score, and All levels adds up your best score on every level. Your best scores are posted when you solve a puzzle. Friends you add in <span id="rsvc">Game Center or Google Play Games</span> show up on the Friends view.</p>
+</div>
+</section>
+
+<div class="over" id="over"><div class="card"><h2 id="otitle">Solved!</h2><p id="winmsg"></p><div id="obody"></div><button id="again">New game</button><button class="alt" id="retry">Restart this puzzle</button></div></div>
+
+<script>
+// Connects the game to the phone: on-device storage and Game Center / Google Play Games.
+// In a normal web browser it falls back to localStorage and hides the online rankings.
+(function () {
+  const C = window.Capacitor;
+  const isNative = !!(C && C.isNativePlatform && C.isNativePlatform());
+  const platform = isNative ? C.getPlatform() : "web";
+  const reg = (name) => (isNative && C.registerPlugin ? C.registerPlugin(name) : null);
+  const Prefs = reg("Preferences");
+  const GS = reg("GameServices");
+
+  // ----- Storage -----
+  // Reads everything once at start-up, then works from memory so the game code can stay synchronous.
+  // On the phone, data lives in the app's own preferences (UserDefaults / SharedPreferences),
+  // which the system does not clear the way it can clear web storage.
+  const KEYS = ["sudoku-phone-v1", "sudoku-phone-best", "sudoku-phone-stats"];
+  const mem = {};
+  const Store = {
+    async init() {
+      for (const k of KEYS) {
+        let v = null;
+        try {
+          if (Prefs) {
+            v = (await Prefs.get({ key: k })).value;
+            if (v == null) {
+              const old = localStorage.getItem(k);
+              if (old != null) { v = old; await Prefs.set({ key: k, value: old }); }
+            }
+          } else {
+            v = localStorage.getItem(k);
+          }
+        } catch (e) {}
+        mem[k] = v == null ? null : v;
+      }
+    },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem(k, v) {
+      v = String(v);
+      mem[k] = v;
+      if (Prefs) Prefs.set({ key: k, value: v }).catch(() => {});
+      try { localStorage.setItem(k, v); } catch (e) {}
+    }
+  };
+
+  // ----- Game Center / Google Play Games -----
+  const ids = () => (((window.GAME_CONFIG || {}).leaderboards || {})[platform]) || {};
+  const listeners = [];
+  const Games = {
+    available: !!GS,
+    platform,
+    serviceName: platform === "ios" ? "Game Center" : platform === "android" ? "Google Play Games" : "",
+    player: { signedIn: false, playerName: "", canAddFriends: false },
+    onChange(fn) { listeners.push(fn); },
+    _set(p) { this.player = Object.assign({ signedIn: false, playerName: "", canAddFriends: false }, p || {}); listeners.forEach((f) => { try { f(this.player); } catch (e) {} }); },
+    idFor(level) { return ids()[level] || ""; },
+    async signIn(prompt) {
+      if (!GS) return this.player;
+      try { this._set(await GS.signIn({ prompt: !!prompt })); } catch (e) {}
+      return this.player;
+    },
+    async submit(level, score) {
+      const id = this.idFor(level);
+      if (!GS || !id || !this.player.signedIn || !(score > 0)) return false;
+      try { await GS.submitScore({ leaderboardId: id, score: Math.floor(score) }); return true; } catch (e) { return false; }
+    },
+    async show(level, friendsOnly) {
+      if (!GS) return false;
+      try { await GS.showLeaderboard({ leaderboardId: level ? this.idFor(level) : "", friendsOnly: !!friendsOnly }); return true; } catch (e) { return false; }
+    },
+    async friends() {
+      if (!GS) return false;
+      try { await GS.showFriends(); return true; } catch (e) { return false; }
+    }
+  };
+  if (GS && GS.addListener) { try { GS.addListener("signInChanged", (p) => Games._set(p)); } catch (e) {} }
+
+  window.Native = { isNative, platform, Store, Games };
+})();
+</script>
+<script>
+(async function(){
+const Store=window.Native.Store,Games=window.Native.Games;
+await Store.init();
+const START="530070000600195000098000060800060003400803001700020006060000280000419005000080079";
+const KEY="sudoku-phone-v1";
+const cells=[...document.querySelectorAll("#board .c")];
+const padBtns=[...document.querySelectorAll("#pad button")];
+const $=id=>document.getElementById(id);
+const PEERS=[];
+for(let i=0;i<81;i++){const r=i/9|0,c=i%9,br=r-r%3,bc=c-c%3,s=new Set();
+ for(let k=0;k<9;k++){s.add(r*9+k);s.add(k*9+c);s.add((br+(k/3|0))*9+bc+k%3)}s.delete(i);PEERS.push(s)}
+const UNITS=[];for(let k=0;k<9;k++){const r=[],c=[],b=[];for(let m=0;m<9;m++){r.push(k*9+m);c.push(m*9+k);b.push(((k/3|0)*3+(m/3|0))*9+(k%3)*3+m%3)}UNITS.push(r,c,b)}
+const MULT={easy:1,medium:2,hard:3,expert:4,master:5,extreme:6},PAR={easy:600,medium:900,hard:1200,expert:1500,master:1800,extreme:2400},MAXMIS=3,MAXHINT=3,BKEY="sudoku-phone-best";
+let S={},sel=-1,noteMode=false,hist=[],timer=null,armed=false,armT=null;
+function bests(){try{return JSON.parse(Store.getItem(BKEY))||{}}catch(e){return{}}}
+function showBests(){const b=bests(),t=Object.keys(MULT).filter(d=>b[d]).map(d=>label(d)+" "+b[d].toLocaleString());$("bests").textContent=t.length?"Best scores: "+t.join(" · "):""}
+function pop(i,pts){const el=document.createElement("span");el.className="pop";el.textContent="+"+pts;cells[i].appendChild(el);setTimeout(()=>el.remove(),900)}
+function award(i,cellPts){const m=MULT[S.diff];let pts=0;
+ if(!S.scored[i]){S.scored[i]=1;pts+=cellPts*m}
+ UNITS.forEach((u,k)=>{if(!S.units[k]&&u.includes(i)&&u.every(j=>S.cur[j]===S.sol[j])){S.units[k]=1;pts+=100*m}});
+ S.score+=pts;return pts}
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function ok(b,i,v){for(const j of PEERS[i])if(b[j]===v)return false;return true}
+function fill(b){let best=-1,bn=10;
+ for(let i=0;i<81;i++)if(!b[i]){let n=0;for(let v=1;v<=9;v++)if(ok(b,i,v))n++;if(n<bn){bn=n;best=i}if(n===0)return false}
+ if(best<0)return true;
+ for(const v of shuffle([1,2,3,4,5,6,7,8,9]))if(ok(b,best,v)){b[best]=v;if(fill(b))return true;b[best]=0}
+ b[best]=0;return false}
+function count(b,lim){let best=-1,bn=10;
+ for(let i=0;i<81;i++)if(!b[i]){let n=0;for(let v=1;v<=9;v++)if(ok(b,i,v))n++;if(n<bn){bn=n;best=i}if(n===0)return 0}
+ if(best<0)return 1;let t=0;
+ for(let v=1;v<=9&&t<lim;v++)if(ok(b,best,v)){b[best]=v;t+=count(b,lim-t);b[best]=0}
+ return t}
+const ALL=0x3fe,BITS=m=>{let n=0;while(m){m&=m-1;n++}return n};
+const UNITOF=Array.from({length:81},()=>[]);UNITS.forEach((u,k)=>u.forEach(i=>UNITOF[i].push(k)));
+function combos(a,k){const out=[],c=[];(function r(s){if(c.length===k){out.push(c.slice());return}for(let i=s;i<a.length;i++){c.push(a[i]);r(i+1);c.pop()}})(0);return out}
+// Grades a puzzle by the hardest step it needs: 1 singles, 2 locked candidates, 3 pairs and triples, 4 X-wing, swordfish and Y-wing, 5 beyond those
+function rate(p){
+ const v=p.slice(),c=Array(81).fill(0);
+ for(let i=0;i<81;i++)if(!v[i]){let m=ALL;for(const j of PEERS[i])if(v[j])m&=~(1<<v[j]);c[i]=m}
+ const set=(i,d)=>{v[i]=d;c[i]=0;for(const j of PEERS[i])c[j]&=~(1<<d)};
+ const elim=(i,m)=>{if(!v[i]&&(c[i]&m)){c[i]&=~m;return true}return false};
+ let tier=1;
+ for(let guard=0;guard<400;guard++){
+  let empty=0;for(let i=0;i<81;i++)if(!v[i]){empty++;if(!c[i])return 99}
+  if(!empty)return tier;
+  let moved=false;
+  for(let i=0;i<81;i++)if(!v[i]&&BITS(c[i])===1){set(i,31-Math.clz32(c[i]));moved=true}
+  if(moved)continue;
+  for(const u of UNITS){for(let d=1;d<=9&&!moved;d++){let pos=-1,n=0;for(const i of u)if(!v[i]&&c[i]&(1<<d)){n++;pos=i}if(n===1){set(pos,d);moved=true}}if(moved)break}
+  if(moved)continue;
+  for(let k=0;k<27&&!moved;k++){const u=UNITS[k];
+   for(let d=1;d<=9&&!moved;d++){const cs=u.filter(i=>!v[i]&&c[i]&(1<<d));if(cs.length<2)continue;
+    for(const k2 of UNITOF[cs[0]]){if(k2===k)continue;if(cs.every(i=>UNITOF[i].includes(k2))){for(const j of UNITS[k2])if(!u.includes(j)&&elim(j,1<<d))moved=true}}}}
+  if(moved){tier=Math.max(tier,2);continue}
+  for(const u of UNITS){if(moved)break;const em=u.filter(i=>!v[i]);
+   for(let k=2;k<=3&&!moved;k++){
+    for(const cb of combos(em.filter(i=>BITS(c[i])<=k),k)){let m=0;for(const i of cb)m|=c[i];if(BITS(m)!==k)continue;for(const j of em)if(!cb.includes(j)&&elim(j,m))moved=true;if(moved)break}
+    if(moved)break;
+    const ds=[];for(let d=1;d<=9;d++){const n=em.filter(i=>c[i]&(1<<d)).length;if(n>=1&&n<=k)ds.push(d)}
+    for(const cb of combos(ds,k)){let m=0;for(const d of cb)m|=1<<d;const cells=em.filter(i=>c[i]&m);if(cells.length!==k)continue;for(const i of cells)if(elim(i,ALL&~m))moved=true;if(moved)break}}}
+  if(moved){tier=Math.max(tier,3);continue}
+  for(let d=1;d<=9&&!moved;d++){const b=1<<d;
+   for(const rows of [true,false]){if(moved)break;
+    const lines=[];for(let a=0;a<9;a++){const pos=[];for(let x=0;x<9;x++){const i=rows?a*9+x:x*9+a;if(!v[i]&&c[i]&b)pos.push(x)}if(pos.length>=2&&pos.length<=3)lines.push([a,pos])}
+    for(let k=2;k<=3&&!moved;k++)for(const cb of combos(lines,k)){const cols=new Set();cb.forEach(l=>l[1].forEach(x=>cols.add(x)));if(cols.size!==k)continue;const ls=cb.map(l=>l[0]);
+     for(const x of cols)for(let a=0;a<9;a++)if(!ls.includes(a)){const i=rows?a*9+x:x*9+a;if(elim(i,b))moved=true}if(moved)break}}}
+  if(!moved){for(let p=0;p<81&&!moved;p++){if(v[p]||BITS(c[p])!==2)continue;const pw=[...PEERS[p]].filter(i=>!v[i]&&BITS(c[i])===2);
+   for(const x of pw){if(moved)break;const s=c[x]&c[p];if(BITS(s)!==1)continue;const z=c[x]&~c[p];if(BITS(z)!==1)continue;
+    for(const y of pw){if(y===x)continue;if(c[y]!==((c[p]&~s)|z))continue;for(const j of PEERS[x])if(j!==y&&j!==p&&PEERS[y].has(j)&&elim(j,z))moved=true;if(moved)break}}}}
+  if(moved){tier=Math.max(tier,4);continue}
+  return 5}
+ return 5}
+function makePuzzle(tier,maxBlanks){const b=Array(81).fill(0);fill(b);const sol=b.slice();let n=0;
+ for(const i of shuffle([...Array(81).keys()])){if(n>=maxBlanks)break;const x=b[i];b[i]=0;
+  if(count(b.slice(),2)!==1||rate(b)>tier)b[i]=x;else n++}
+ return{puz:b,sol,tier:rate(b)}}
+// Reshuffles a puzzle (digits, rows, columns, bands, stacks, mirror) so it looks new but needs the same steps
+function transform(puz,sol){const map=[0,...shuffle([1,2,3,4,5,6,7,8,9])];
+ const perm=()=>{const out=[];for(const g of shuffle([0,1,2]))for(const k of shuffle([0,1,2]))out.push(g*3+k);return out};
+ const R=perm(),C=perm(),T=Math.random()<.5,f=a=>{const o=Array(81);for(let r=0;r<9;r++)for(let q=0;q<9;q++){const s=a[R[r]*9+C[q]];o[T?q*9+r:r*9+q]=s?map[s]:0}return o};
+ return{puz:f(puz),sol:f(sol)}}
+const BANK={
+expert:"007200000040070090000001050000008070560040800000000405750800009290000000600000130640000830070000001003290006000003290007980000000007080500100000410600072000000000607003008809040000000002400003950060700000010000000089000000005000300700006000042030670950410200037007900000000300080002500000040000203000700090060008500100000000007390000026000500000000000000010400080000072760000980302800001000001209090000000400000260170300000005900100000000019300000000041006000000703082290004000500010004000012000060700090708000000002000057600849000400000000980450010000000304000003000080400005000010090600008000040100000000786003000000070460000100030070000800902060100003600090806040004000000000078000000050002300000001000007000962100080508600300000040620035090000600000000000870060200030008090000070070080300000009084810200000069000000080000700002900050040003000000600004000020006900057103070002009300004000041000000900000002000400030710004200200000005460009001007850000090001053000000070040010050029000000030040201400000008003070000710003000000000602005006000600700100403000090000080000800007054904200008000600000050000070090008300007090005240701000010500000002307046000040002730000800900000000600050003000700034090004001000060200000000500400090000009800000500000900002003104040002000000010002093000007001087450000026400000000080600090000000000040090700200080100073005007030400080900070000605900005008000000000080010030460300010000080000730000000070003000810760040540000009000006074000090003005040000020000000608070590050200007032005010000030040900004800705080000031000708004200000040070560000100084000300001000000000008400003000092000001000000040100005050920000300050600700090040000004300600080050000300800000017020000005094000306800000070500007000000060008200000002030038900061700123009400800000000700006030004010600000530003000000240800003810009000006057000950020060000090100000000038020100450600000000000030000803620000050000004001290000000000095940070602360740500075090002010000007090810030000050080030602000600000000051000400000100000020000006709050200000079400960004800030900100000000000400000000071000030005008700060004000007050041000000067052610300000000000900000000490008006005000000200401970005300708000500100028000540000000020010004000900100000040009003060000000080600050000090400600007030000000570500000000072000040040506090700268000890001000003070060070000000005019060000083004100030006904807500050000800000100000000040008009000107470300000390000070000004006600008090003002007000600034500090000700406012001000000200000030007004000900610008012000079006000000800507000000490080001000020003000005000600020304980106000020040083700001000000200600030007910000070800100009500000000000009100100000560000310002007008000460000030502160007004800000000200800020400006000030000400801000085460000042000003000700000090028005130005006000010700007900100000019000063800000400050010079060000000000005001400870000006004900040500006031008002000000500001006610509080000200800000900040207000061004050000800700153300000600000060901000100020097000060360000000200040100904005000005000092000000700003708400090070000400300000620000410000790200000004098000000000040620800070080650001000070000700000900030510070805060008050100000010023000003006000000700104000030039002000",
+master:"000000103839001000060002005000206700000000040058000000001300000040090070600080300000070000000004701800060900000091872002000043005000000160040000053000020000800000000040000400005092805000001027060803630000000000003045900531004002480000000600000400001000008002007905000400070900025600800010000005030004000201182050000000000000000900000060180004090052030020097610000000000080060005800006100700000050003000040000070005904000020063050000316002500000700000020500400005310049000000003001000000000308006060000030000000275100000090030020000089400500000010064000006000015090000830005000020000000005002790000460000300008000009000056708009160040020009000000030020068007740000090000000200107020009000600000000095000400000001305900064009430008000080020045000000007600405000009300083000050000060940000000512600040007000001090600308000000400509012000000020105400040009006700000000000034007090050000200000903408090000000200865000010000100700050602000043087000001000000020070802004000005306020604000500000701000205060040000013000000400010080090036007005000002086000008000001507403000200000030009000006020000000000900302100060950070001000400706400000020000360008000802000000040050020703609005000700000000003001470890090020000200000001040072100010000300007530000000620039208000070900000000080104000005000000000900501210000670000900015003000900090170080008046020000020000000200800031000790900000050290005480000007000100000059000070241006004500000280000000000070040000003009030010003000000001009860005008004000900032076000001000100000010070003609003040400000005100009000000050714000000200300060071020300008000004000500006030400020907008001050009200000010000000400007000000004600004050900602790000500000006100040002078900045074500000000687000009000001902000000030906005500000007000020800000300000048000093060018900000020800070040000000000400300965000005004670000000002800096003600002000000809004900070300070000000000360407007000020030005090458007002000400005100900000008000050506007090700010000000000000300175002000320800050000160020400500000001007001020006400035000080000000070000000000506040013080200008100060000000500390000420090005003030040000006007000600000740053000800000200000009800200820010065040600008020050000940870002076200080009004007000010000500000008002500030000400000350000640800004050001060008300001200000005001000900060504100003002000010000040000060800075057000000000008040409000020000090672300100000005700080200050004001006000060200100001004020600200030000080090060030900098400706007008100000009000000005008700060000000200005000506407000040280410000600000017030080030002090000764006000000002700000000700500600000400007310000050009020009080005000050630000000900000630040802004000003851020000020600802000050000305000910000300000006000000010002094060005060000800050000090040059000800003006020060050005040301180000600600005000002900000010400008000007000500040209000000080000800060018460003300000400000083090704002100000050000007000000200609080060075002000800500000000307070910020090308001640502000000000000008270000003000000700003600030004010100000700000690003040057800009000007600020590020500400006208000003000920070000000400057000008009004300700000009080700100000030210005007004900000000004096400000801000061040070030005000196000800000900000000200",
+extreme:"207000046005060900008002050000004003030000000004806000006200700000000080700051300540900000000000050009010400007056900200008600000470801005003006603089002000000000070000609000500007004000230090000000403000070000083001041036000600700000308000006090000021000000073005009400900003000060500007000040350370000000040008009000010006300000001090010023005000080000700090006095004002400060100080000400600007000040600050103200001000050000080006040300008900700000003805064000000700010000080200006005105000000900802010000030090000009005000004800760020000094000080000940200007006300078200060506070000000008000000006800004000502900300000150000020200600400000030009700003010298000003000040200009000801304008000000060070613090000000000008007001005500000700003000001007060080805000046702100850490000000000053020000890060000020000001000029003010004900006000040000000800060100076008040008000000300007406000280070000910020100070003730058400070800300000000050400060000004007830000009500801000200000100800508000030327900000000002304000080000000503060000250000060040000890000510500063000062000000090800000000000900006040002007009008200100050008005000704902003008000000000098000040506000093000800001070005760000009020700900600002104004010060003000070000971000040000002031060040089050000002008160000000090006300000910000306000093000000400000860020003906800000080509030000000028005000640000205000000040001000080900002300000000006050305000200009047080400200005006009030090620040010070000400680050000000000100300604004010009005030020000000070500000017080052003003790040050000000009005801470000003003008000000200090905030000000406100601800030000050007090005207036001000800070000000048001061020700000507003000000032010000000070030004004001000000005080930070106600000500000060200370000000000090800590700603746800000700409600900000000065001000000010035500004701004050920307000000009000200000082100800300060905200003004001200008010050000000040090530000000700180600009020000100006005900208093000000168000030000700800600031000070000000010005360000200005000047000000003000000000400004080561045001930030024050000000000001002000609107040000650000400000070508702060600000204000007508000830040700060000009000006000504001007100020600000030090800000000006482010030800070405000900000007007040009000358000000900060090000000008100000000050012400000003000690400082004900356001000000007009000000320000900020000540706000030005090000004704000000020058000270300000038709060400000010000008000006002580309000100670000210050000060002000090000030050007640900000019003080030700106000000500000009007500810090000205460100000000950030300600090000002600050060002000084500140700900000108004600000820000050030008000000030590008904006000000100004000090020050060000200530007190400005400000000000000300000001480031005009904050000180906000070000005400600070000040019090300000000014080000000000008020741000070029500004610008001005730005000000040006109200000070003050900000301080000040000000000082600130000950007000100540060009000100004200009000360006000082203080000800405002000730000050008000003102000400000010072840050600000080010600345000007000002004600000000000031000250065800004000700000900050008500082003800010005004600000809000015020600009030000700000000000501230000000708004000042008400150600000000500"};
+function fromBank(d){const s=BANK[d],k=Math.random()*(s.length/81)|0,puz=[...s.slice(k*81,k*81+81)].map(Number),sol=puz.slice();fill(sol);return transform(puz,sol)}
+function generate(d){
+ if(BANK[d])return fromBank(d);
+ if(d==="easy")return makePuzzle(1,38);
+ if(d==="medium")return makePuzzle(1,47);
+ for(let t=0;t<25;t++){const g=makePuzzle(2,81);if(g.tier===2)return g}
+ return makePuzzle(2,81)}
+
+function fresh(puz,sol,d){S={puz,sol,cur:puz.slice(),notes:Array(81).fill(0),mistakes:0,elapsed:0,diff:d,done:false,over:false,score:0,scored:Array(81).fill(0),units:Array(27).fill(0),hints:MAXHINT};
+ sel=-1;hist=[];noteMode=false;$("over").classList.remove("show");render();save();tick()}
+function save(){try{Store.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{const s=JSON.parse(Store.getItem(KEY));if(s&&s.sol&&s.sol.length===81){S=Object.assign({over:false,score:0,scored:Array(81).fill(0),units:Array(27).fill(0),hints:MAXHINT},s);return true}}catch(e){}return false}
+const fmt=t=>{const h=t/3600|0,m=(t/60|0)%60,s=t%60;return(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")};
+const label=d=>d[0].toUpperCase()+d.slice(1);
+
+function render(){
+ const sv=sel>=0?S.cur[sel]:0;
+ cells.forEach((el,i)=>{const v=S.cur[i],g=!!S.puz[i];let c="c";
+  if(g)c+=" g";
+  if(sel>=0){if(i===sel)c+=" s";else if(sv&&v===sv)c+=" m";else if(PEERS[sel].has(i))c+=" p"}
+  if(v&&!g&&v!==S.sol[i])c+=" e";
+  el.className=c;
+  if(v)el.textContent=v;
+  else if(S.notes[i]){let h='<span class="n">';for(let d=1;d<=9;d++)h+="<i>"+(S.notes[i]&(1<<d)?d:"")+"</i>";el.innerHTML=h+"</span>"}
+  else el.textContent="";
+ });
+ const left=Array(10).fill(9);S.cur.forEach((v,i)=>{if(v&&v===S.sol[i])left[v]--});
+ padBtns.forEach(b=>{const v=+b.dataset.v;b.querySelector("small").textContent=left[v]||"";b.classList.toggle("done",left[v]===0)});
+ $("mis").textContent=S.mistakes+"/"+MAXMIS;$("score").textContent=S.score.toLocaleString();$("hst").textContent=S.hints;
+ $("hint").style.opacity=S.hints?1:.4;$("lvl").textContent=label(S.diff);$("time").textContent=fmt(S.elapsed);
+ $("notes").setAttribute("aria-pressed",noteMode);$("nst").textContent=noteMode?"on":"off";
+ document.querySelectorAll("#seg [data-d]").forEach(b=>b.classList.toggle("on",b.dataset.d===S.diff));
+}
+function tick(){clearInterval(timer);timer=setInterval(()=>{if(S.done||document.hidden)return;S.elapsed++;$("time").textContent=fmt(S.elapsed);if(S.elapsed%5===0)save()},1000)}
+function showEnd(){const o=$("over");
+ if(S.over){$("otitle").textContent="Game over";$("winmsg").textContent="That was your third mistake. Your score was "+S.score.toLocaleString()+".";$("obody").innerHTML="";$("retry").style.display=""}
+ else{const b=S.final||{};$("otitle").textContent=b.isBest?"New best score!":"Solved!";
+  $("winmsg").textContent=label(S.diff)+" puzzle in "+fmt(S.elapsed);
+  $("obody").innerHTML='<div class="big">'+S.score.toLocaleString()+'</div><table><tr><td>Numbers and lines</td><td>'+(b.play||0).toLocaleString()+'</td></tr><tr><td>Time bonus</td><td>'+(b.time||0).toLocaleString()+'</td></tr><tr><td>No-mistake bonus</td><td>'+(b.clean||0).toLocaleString()+'</td></tr><tr><td>Best on '+label(S.diff)+'</td><td>'+(bests()[S.diff]||S.score).toLocaleString()+'</td></tr></table>';
+  $("retry").style.display="none"}
+ setTimeout(()=>o.classList.add("show"),250)}
+function check(){if(S.cur.every((v,i)=>v===S.sol[i])){S.done=true;const m=MULT[S.diff],play=S.score;
+ const time=Math.max(0,PAR[S.diff]-S.elapsed)*m,clean=S.mistakes===0?500*m:0;S.score+=time+clean;
+ const b=bests(),isBest=!b[S.diff]||S.score>b[S.diff];if(isBest){b[S.diff]=S.score;try{Store.setItem(BKEY,JSON.stringify(b))}catch(e){}}
+ S.final={play,time,clean,isBest};save();render();showBests();record(true);showEnd()}}
+
+function place(v){
+ if(sel<0||S.puz[sel]||S.done)return;const i=sel;
+ if(noteMode){if(S.cur[i])return;hist.push([[i,S.cur[i],S.notes[i]]]);S.notes[i]^=1<<v}
+ else{if(S.cur[i]===v)return;const ch=[[i,S.cur[i],S.notes[i]]];S.cur[i]=v;S.notes[i]=0;
+  hist.push(ch);
+  if(v!==S.sol[i]){S.mistakes++;if(S.mistakes>=MAXMIS){S.done=true;S.over=true;render();save();record(false);showEnd();return}}
+  else{for(const j of PEERS[i])if(S.notes[j]&(1<<v)){ch.push([j,S.cur[j],S.notes[j]]);S.notes[j]&=~(1<<v)}
+   const pts=award(i,50);render();if(pts)pop(i,pts);save();check();return}}
+ render();save();check()}
+function erase(){if(sel<0||S.puz[sel]||S.done)return;const i=sel;if(!S.cur[i]&&!S.notes[i])return;
+ hist.push([[i,S.cur[i],S.notes[i]]]);S.cur[i]=0;S.notes[i]=0;render();save()}
+function undo(){if(S.done)return;const ch=hist.pop();if(!ch)return;
+ for(let k=ch.length-1;k>=0;k--){const[i,v,n]=ch[k];S.cur[i]=v;S.notes[i]=n}sel=ch[0][0];render();save()}
+function hint(){if(S.done||!S.hints)return;let i=sel;
+ if(i<0||S.puz[i]||S.cur[i]===S.sol[i]){const open=[];for(let k=0;k<81;k++)if(S.cur[k]!==S.sol[k])open.push(k);if(!open.length)return;
+  i=sel>=0?open.reduce((a,b)=>PEERS[sel].has(b)&&!PEERS[sel].has(a)?b:a,open[0]):open[Math.random()*open.length|0]}
+ const v=S.sol[i],ch=[[i,S.cur[i],S.notes[i]]];S.cur[i]=v;S.notes[i]=0;
+ for(const j of PEERS[i])if(S.notes[j]&(1<<v)){ch.push([j,S.cur[j],S.notes[j]]);S.notes[j]&=~(1<<v)}
+ hist.push(ch);sel=i;S.hints--;S.scored[i]=1;const pts=award(i,0);render();if(pts)pop(i,pts);save();check()}
+function newGame(d){if(inProgress())record(false);const btn=$("new");btn.textContent="Making…";
+ setTimeout(()=>{const g=generate(d);fresh(g.puz,g.sol,d);btn.textContent="New game";disarm()},30)}
+function inProgress(){return !S.done&&S.cur.some((v,i)=>v&&!S.puz[i])}
+function disarm(){armed=false;clearTimeout(armT);$("new").textContent="New game"}
+
+cells.forEach((el,i)=>el.addEventListener("click",()=>{sel=i;render()}));
+padBtns.forEach(b=>b.addEventListener("click",()=>place(+b.dataset.v)));
+$("erase").onclick=erase;$("undo").onclick=undo;$("hint").onclick=hint;
+$("notes").onclick=()=>{noteMode=!noteMode;render()};
+document.querySelectorAll("#seg [data-d]").forEach(b=>b.onclick=()=>{S.diff=b.dataset.d;render();save()});
+$("new").onclick=()=>{if(inProgress()&&!armed){armed=true;$("new").textContent="Tap again";armT=setTimeout(disarm,3000);return}newGame(S.diff)};
+$("again").onclick=()=>newGame(S.diff);
+$("retry").onclick=()=>fresh(S.puz,S.sol,S.diff);
+
+// ---------- Stats ----------
+const LV=Object.keys(MULT),SKEY="sudoku-phone-stats";
+const blankLv=()=>({played:0,won:0,bestTime:0,totalTime:0,bestScore:0,streak:0,bestStreak:0});
+function blankStats(){const o={};LV.forEach(d=>o[d]=blankLv());return o}
+function cleanStats(x){const o=blankStats();if(x&&typeof x==="object")LV.forEach(d=>{const a=x[d];if(a&&typeof a==="object")for(const k in o[d]){const n=Number(a[k]);if(isFinite(n)&&n>=0)o[d][k]=Math.floor(n)}});return o}
+let ST=(()=>{try{return cleanStats(JSON.parse(Store.getItem(SKEY)))}catch(e){return blankStats()}})();
+let statLv="all",rankLv="all",tab="play";
+function keepStats(){try{Store.setItem(SKEY,JSON.stringify(ST))}catch(e){}}
+function record(won){if(S.recorded)return;S.recorded=true;save();const a=ST[S.diff];a.played++;
+ if(won){a.won++;a.totalTime+=S.elapsed;a.bestTime=a.bestTime?Math.min(a.bestTime,S.elapsed):S.elapsed;a.bestScore=Math.max(a.bestScore,S.score);a.streak++;a.bestStreak=Math.max(a.bestStreak,a.streak)}
+ else a.streak=0;
+ keepStats();renderStats();if(won)postScores([S.diff])}
+function sum(lvls){const t=blankLv();lvls.forEach(d=>{const a=ST[d];t.played+=a.played;t.won+=a.won;t.totalTime+=a.totalTime;t.bestScore=Math.max(t.bestScore,a.bestScore);t.bestStreak=Math.max(t.bestStreak,a.bestStreak);t.streak=Math.max(t.streak,a.streak);if(a.bestTime)t.bestTime=t.bestTime?Math.min(t.bestTime,a.bestTime):a.bestTime});return t}
+function chips(el,cur,cb){el.innerHTML="";["all",...LV].forEach(d=>{const b=document.createElement("button");b.textContent=d==="all"?"All":label(d);if(d===cur)b.className="on";b.onclick=()=>cb(d);el.appendChild(b)})}
+function renderStats(){
+ chips($("schips"),statLv,d=>{statLv=d;renderStats()});
+ const a=statLv==="all"?sum(LV):ST[statLv],rate=a.played?Math.round(100*a.won/a.played):0;
+ const tiles=[["Games played",a.played],["Puzzles solved",a.won],["Win rate",rate+"%"],["Best score",a.bestScore.toLocaleString()],["Best time",a.bestTime?fmt(a.bestTime):"–"],["Average time",a.won?fmt(Math.round(a.totalTime/a.won)):"–"],["Win streak",a.streak],["Best streak",a.bestStreak]];
+ const t=$("tiles");t.innerHTML="";tiles.forEach(([k,v])=>{const d=document.createElement("div");d.className="tile";const s=document.createElement("small");s.textContent=k;const b=document.createElement("b");b.textContent=v;d.append(s,b);t.appendChild(d)});
+ const max=Math.max(1,...LV.map(d=>ST[d].won)),L=$("lvbars");L.innerHTML="";
+ LV.forEach(d=>{const r=document.createElement("div");r.className="lvrow";const n=document.createElement("span");n.textContent=label(d);
+  const bar=document.createElement("div");bar.className="bar";const i=document.createElement("i");i.style.width=(100*ST[d].won/max)+"%";bar.appendChild(i);
+  const c=document.createElement("span");c.textContent=ST[d].won+" of "+ST[d].played;r.append(n,bar,c);L.appendChild(r)})}
+
+// ---------- Rankings (Game Center on iPhone, Google Play Games on Android) ----------
+function bestFor(d){return Math.max(Number(bests()[d])||0,ST[d].bestScore)}
+function postScores(levels){if(!Games.player.signedIn)return;
+ levels.forEach(d=>{const s=bestFor(d);if(s>0)Games.submit(d,s)});
+ const total=LV.reduce((n,d)=>n+bestFor(d),0);if(total>0)Games.submit("all",total)}
+function rbtn(text,cls,fn){const b=document.createElement("button");b.className="rbtn"+(cls?" "+cls:"");b.textContent=text;b.onclick=fn;return b}
+function renderRanks(){
+ $("rchips").innerHTML="";$("rsvc").textContent=Games.serviceName||"Game Center or Google Play Games";
+ const L=$("rlist");L.innerHTML="";
+ const msg=t=>{const p=document.createElement("p");p.className="note";p.textContent=t;L.appendChild(p)};
+ const on=Games.available&&Games.player.signedIn;
+ if(!Games.available)msg("Online rankings and friends work in the iPhone and Android apps. Your own best scores are below.");
+ else if(!on){msg("Sign in to "+Games.serviceName+" to post your best scores and see how you rank against everyone and your friends.");
+  const a=document.createElement("div");a.className="racts";a.appendChild(rbtn("Sign in to "+Games.serviceName,"main",async()=>{await Games.signIn(true);renderRanks()}));L.appendChild(a)}
+ else{const p=document.createElement("p");p.className="foot";p.style.margin="0 0 10px";p.textContent="Signed in to "+Games.serviceName+(Games.player.playerName?" as "+Games.player.playerName:"")+".";L.appendChild(p);
+  const a=document.createElement("div");a.className="racts";a.appendChild(rbtn("All leaderboards","main",()=>Games.show("",false)));
+  if(Games.player.canAddFriends)a.appendChild(rbtn("Add friends","",()=>Games.friends()));L.appendChild(a)}
+ ["all",...LV].forEach(d=>{const best=d==="all"?LV.reduce((n,x)=>n+bestFor(x),0):bestFor(d);
+  const r=document.createElement("div");r.className="rank lb";const w=document.createElement("span");w.className="who";
+  const nm=document.createElement("span");nm.textContent=d==="all"?"All levels":label(d);const sm=document.createElement("small");
+  sm.textContent=best?"Your best "+best.toLocaleString():"No score yet";w.append(nm,sm);r.appendChild(w);
+  if(on&&Games.idFor(d)){const acts=document.createElement("span");acts.className="acts";
+   acts.append(rbtn("Everyone","",()=>Games.show(d,false)),rbtn("Friends","",()=>Games.show(d,true)));r.appendChild(acts)}
+  L.appendChild(r)})}
+function showTab(t){tab=t;["play","stats","ranks"].forEach(x=>{$("v-"+x).hidden=x!==t});document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+ if(t==="stats")renderStats();if(t==="ranks")renderRanks()}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+let wasOn=false;
+Games.onChange(p=>{if(p.signedIn&&!wasOn)postScores(LV);wasOn=p.signedIn;if(tab==="ranks")renderRanks()});
+Games.signIn(false);
+document.addEventListener("keydown",e=>{
+ if(e.key>="1"&&e.key<="9"){place(+e.key);return}
+ if(e.key==="Backspace"||e.key==="Delete"||e.key==="0"){erase();return}
+ if((e.ctrlKey||e.metaKey)&&e.key==="z"){e.preventDefault();undo();return}
+ if(e.key==="n"){noteMode=!noteMode;render();return}
+ const mv={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(mv){e.preventDefault();if(sel<0)sel=0;else{const n=sel+mv;if(n>=0&&n<81&&!(mv===1&&n%9===0)&&!(mv===-1&&sel%9===0))sel=n}render()}});
+
+showBests();
+if(load()){render();tick();if(S.done)showEnd()}
+else{const p=[...START].map(Number),s=p.slice();fill(s);fresh(p,s,"easy")}
+})();
+</script>
+</body>
+</html>
