@@ -293,12 +293,12 @@ h3{font-size:15px;margin:18px 0 8px}
       } catch (e) { return "error"; }
     },
     // Posts this player's best score on each level and their total.
-    async submit(best, total) {
+    async submit(best, total, points) {
       if (!on || !this.name) return false;
       try {
         const a = await token(), f = {};
         for (const k in best) f[k] = { integerValue: String(Math.max(0, Math.floor(best[k] || 0))) };
-        const body = { fields: { name: { stringValue: this.name }, best: { mapValue: { fields: f } }, total: { integerValue: String(Math.max(0, Math.floor(total || 0))) } } };
+        const body = { fields: { name: { stringValue: this.name }, best: { mapValue: { fields: f } }, total: { integerValue: String(Math.max(0, Math.floor(total || 0))) }, points: { integerValue: String(Math.max(0, Math.floor(points || 0))) } } };
         const r = await fetch(FS + "/players/" + encodeURIComponent(a.uid) + KEY, { method: "PATCH", headers: hdr(a), body: JSON.stringify(body) });
         return r.ok;
       } catch (e) { return false; }
@@ -306,13 +306,13 @@ h3{font-size:15px;margin:18px 0 8px}
     // Top scores for one level, or "all" for the total. Returns [{name, score, me}] or null on failure.
     async top(level, n) {
       try {
-        const field = level === "all" ? "total" : "best." + level;
+        const field = level === "all" ? "total" : level === "points" ? "points" : "best." + level;
         const r = await fetch(FS + ":runQuery" + KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "players" }], orderBy: [{ field: { fieldPath: field }, direction: "DESCENDING" }], limit: n || 20 } }) });
         if (!r.ok) return null;
         const rows = await r.json(), me = auth && auth.uid;
         return rows.filter((x) => x.document).map((x) => {
           const d = x.document.fields || {}, b = (d.best && d.best.mapValue && d.best.mapValue.fields) || {};
-          const v = level === "all" ? d.total : b[level];
+          const v = level === "all" ? d.total : level === "points" ? d.points : b[level];
           return { name: (d.name && d.name.stringValue) || "Player", score: Number(v && v.integerValue) || 0, me: !!me && x.document.name.endsWith("/players/" + me) };
         }).filter((x) => x.score > 0);
       } catch (e) { return null; }
@@ -490,14 +490,14 @@ $("retry").onclick=()=>fresh(S.puz,S.sol,S.diff);
 
 // ---------- Stats ----------
 const LV=Object.keys(MULT),SKEY="sudoku-phone-stats";
-const blankLv=()=>({played:0,won:0,bestTime:0,totalTime:0,bestScore:0,streak:0,bestStreak:0});
+const blankLv=()=>({played:0,won:0,bestTime:0,totalTime:0,bestScore:0,streak:0,bestStreak:0,points:0});
 function blankStats(){const o={};LV.forEach(d=>o[d]=blankLv());return o}
 function cleanStats(x){const o=blankStats();if(x&&typeof x==="object")LV.forEach(d=>{const a=x[d];if(a&&typeof a==="object")for(const k in o[d]){const n=Number(a[k]);if(isFinite(n)&&n>=0)o[d][k]=Math.floor(n)}});return o}
 let ST=(()=>{try{return cleanStats(JSON.parse(Store.getItem(SKEY)))}catch(e){return blankStats()}})();
 let statLv="all",rankLv="all",tab="play";
 function keepStats(){try{Store.setItem(SKEY,JSON.stringify(ST))}catch(e){}}
 function record(won){if(S.recorded)return;S.recorded=true;save();const a=ST[S.diff];a.played++;
- if(won){a.won++;a.totalTime+=S.elapsed;a.bestTime=a.bestTime?Math.min(a.bestTime,S.elapsed):S.elapsed;a.bestScore=Math.max(a.bestScore,S.score);a.streak++;a.bestStreak=Math.max(a.bestStreak,a.streak)}
+ if(won){a.won++;a.totalTime+=S.elapsed;a.bestTime=a.bestTime?Math.min(a.bestTime,S.elapsed):S.elapsed;a.bestScore=Math.max(a.bestScore,S.score);a.points+=Math.max(0,S.score);a.streak++;a.bestStreak=Math.max(a.bestStreak,a.streak)}
  else a.streak=0;
  keepStats();renderStats();if(won)postScores([S.diff])}
 function sum(lvls){const t=blankLv();lvls.forEach(d=>{const a=ST[d];t.played+=a.played;t.won+=a.won;t.totalTime+=a.totalTime;t.bestScore=Math.max(t.bestScore,a.bestScore);t.bestStreak=Math.max(t.bestStreak,a.bestStreak);t.streak=Math.max(t.streak,a.streak);if(a.bestTime)t.bestTime=t.bestTime?Math.min(t.bestTime,a.bestTime):a.bestTime});return t}
@@ -540,7 +540,9 @@ function renderRanks(){
 
 // ---------- Web leaderboard (Firebase), used in a browser when leaderboard-config.js is filled in ----------
 const Board=window.Board||{on:false};
-function postWeb(){if(!Board.on||!Board.name)return;const b={};LV.forEach(d=>b[d]=bestFor(d));Board.submit(b,LV.reduce((n,d)=>n+b[d],0))}
+function postWeb(){if(!Board.on||!Board.name)return;const b={};LV.forEach(d=>b[d]=bestFor(d));Board.submit(b,LV.reduce((n,d)=>n+b[d],0),totalPoints())}
+function totalPoints(){return LV.reduce((n,d)=>n+ST[d].points,0)}
+if(Board.on)rankLv="points";
 function askName(first){const i=$("nmin");$("nmtitle").textContent=Board.name?"Change your name":"Pick a name";
  i.value=Board.name||"";$("nmerr").textContent="";$("nmskip").textContent=first?"Play without a name":"Cancel";$("nameov").classList.add("show");setTimeout(()=>i.focus(),50)}
 $("nmform").onsubmit=async ev=>{ev.preventDefault();const i=$("nmin"),e=$("nmerr"),b=$("nmsave");
@@ -552,13 +554,13 @@ $("nmskip").onclick=()=>{if(!Board.name)Board.skip();$("nameov").classList.remov
 let webLoad=0;
 async function renderWebRanks(){
  $("rfoot").hidden=true;const L=$("rlist");L.innerHTML="";
- chips($("rchips"),rankLv,d=>{rankLv=d;renderRanks()});
+ const rc=$("rchips");rc.innerHTML="";["points","all",...LV].forEach(d=>{const b=document.createElement("button");b.textContent=d==="points"?"Total points":d==="all"?"All levels":label(d);if(d===rankLv)b.className="on";b.onclick=()=>{rankLv=d;renderRanks()};rc.appendChild(b)});
  const who=document.createElement("p");who.className="foot";who.style.margin="0 0 10px";
  who.textContent=Board.name?"Playing as "+Board.name+".":"Pick a name to put your scores on the leaderboard.";L.appendChild(who);
  const a=document.createElement("div");a.className="racts";a.appendChild(rbtn(Board.name?"Change name":"Pick a name",Board.name?"":"main",()=>askName(false)));L.appendChild(a);
  const box=document.createElement("div");box.className="note";box.textContent="Loading the leaderboard…";L.appendChild(box);
- const mine=rankLv==="all"?LV.reduce((n,x)=>n+bestFor(x),0):bestFor(rankLv);
- const f=document.createElement("p");f.className="foot";f.textContent="Your best here: "+(mine?mine.toLocaleString():"no score yet")+". Scores come from everyone who plays this web version. Your best score on each level is posted when you solve a puzzle, and All adds up your best on every level.";L.appendChild(f);
+ const mine=rankLv==="points"?totalPoints():rankLv==="all"?LV.reduce((n,x)=>n+bestFor(x),0):bestFor(rankLv);
+ const f=document.createElement("p");f.className="foot";f.textContent=(rankLv==="points"?"Your total: ":"Your best here: ")+(mine?mine.toLocaleString():"no score yet")+". "+(rankLv==="points"?"Total points adds up the score of every puzzle you solve, so it grows each time you play.":rankLv==="all"?"All levels adds up your best score on every level.":"This ranks each player's best single game on this level.")+" Scores come from everyone who plays this web version and are posted when you solve a puzzle.";L.appendChild(f);
  const ticket=++webLoad,rows=await Board.top(rankLv,20);
  if(ticket!==webLoad||tab!=="ranks")return;
  if(!rows){box.textContent="Couldn't load the leaderboard. Check your connection and try again.";return}

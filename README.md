@@ -4,7 +4,7 @@ An ad-free Sudoku game with six levels, graded by solving technique. It runs in 
 
 ## Web leaderboard (Firebase)
 
-Players pick a name before their first game, and their best score on each level is posted to a shared leaderboard. The leaderboard uses Firebase's free Spark plan. Until `leaderboard-config.js` is filled in, the game works without it.
+Players pick a name before their first game. The shared leaderboard has Total points (the score of every puzzle a player solves, added up), All levels (their best on each level, added up) and one board per level. The leaderboard uses Firebase's free Spark plan. Until `leaderboard-config.js` is filled in, the game works without it.
 
 1. Go to the Firebase console and create a project. Google Analytics isn't needed.
 2. In **Project settings > General > Your apps**, add a **Web** app. Copy `apiKey` and `projectId` from the settings it shows into `leaderboard-config.js`.

@@ -18,7 +18,7 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'best', 'total'])
+        && request.resource.data.keys().hasOnly(['name', 'best', 'total', 'points'])
         && request.resource.data.name is string
         && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$')
         && get(/databases/$(database)/documents/names/$(request.resource.data.name.lower())).data.uid == request.auth.uid
@@ -26,7 +26,9 @@ service cloud.firestore {
         && request.resource.data.best.keys().hasOnly(['easy', 'medium', 'hard', 'expert', 'master', 'extreme'])
         && request.resource.data.total is int
         && request.resource.data.total >= 0
-        && request.resource.data.total <= 10000000;
+        && request.resource.data.total <= 10000000
+        && request.resource.data.points is int
+        && request.resource.data.points >= 0;
       allow delete: if false;
     }
   }
